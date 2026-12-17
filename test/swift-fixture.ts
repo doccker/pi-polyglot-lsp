@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LspClient } from '../src/client.js';
+import { LspClient, type LspClientOptions } from '../src/client.js';
 import { LspServerManager } from '../src/server-manager.js';
 import { dirs } from './support.js';
 
@@ -17,15 +17,13 @@ export function create_swift_fixture(mode: FakeSyncMode = 'old') {
 	writeFileSync(join(root, 'Package.swift'), '// swift-tools-version: 5.9\n');
 	mkdirSync(join(root, 'Sources', 'App'), { recursive: true });
 	const log = join(root, 'sync.log');
-	const manager = new LspServerManager({
-		cwd: () => root,
-		create_client: (options) =>
-			new LspClient({
-				...options,
-				command: process.execPath,
-				args: [FAKE_SERVER, `--mode=${mode}`, `--log=${log}`],
-			}),
-	});
+	const create_client = (options: LspClientOptions) =>
+		new LspClient({
+			...options,
+			command: process.execPath,
+			args: [FAKE_SERVER, `--mode=${mode}`, `--log=${log}`],
+		});
+	const manager = new LspServerManager({ cwd: () => root, create_client });
 	const write_source = (name: string, text: string): string => {
 		const path = join(root, 'Sources', 'App', name);
 		writeFileSync(path, text);

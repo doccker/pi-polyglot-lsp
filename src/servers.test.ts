@@ -46,6 +46,7 @@ describe('list_supported_languages', () => {
 			'ruby',
 			'rust',
 			'svelte',
+			'swift',
 			'typescript',
 		]);
 	});

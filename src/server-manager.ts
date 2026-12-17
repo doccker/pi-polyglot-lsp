@@ -24,6 +24,7 @@ import {
 	language_id_for_file,
 	type LspServerConfig,
 } from './servers.js';
+import { ensure_swift_ready } from './swift.js';
 import {
 	create_lsp_binary_trust_subject,
 	default_lsp_trust_store_path,
@@ -42,6 +43,11 @@ export interface LspClientLike {
 	ensure_document_open(uri: string, text: string): Promise<void>;
 	close_document(uri: string): Promise<void>;
 	open_document_count?(): number;
+	request?(
+		method: string,
+		params: unknown,
+		timeout_ms?: number,
+	): Promise<unknown>;
 	hover(uri: string, position: LspPosition): Promise<LspHover | null>;
 	definition(
 		uri: string,
@@ -320,6 +326,9 @@ export class LspServerManager {
 		state.active_request_count += 1;
 		try {
 			const uri = await this.#open_file(state, abs);
+			if (state.language === 'swift') {
+				await ensure_swift_ready(state.client);
+			}
 			state.open_documents.set(
 				uri,
 				(state.open_documents.get(uri) ?? 0) + 1,
@@ -392,6 +401,7 @@ export class LspServerManager {
 				root_uri,
 				language_id_for_uri: (uri) => language_id_for_file(uri),
 				initialization_options: server_config.initialization_options,
+				force_pull_diagnostics: language === 'swift',
 			});
 
 			try {

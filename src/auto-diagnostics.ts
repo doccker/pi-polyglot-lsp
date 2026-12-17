@@ -3,6 +3,7 @@ import type { LspDiagnostic } from './client.js';
 import { load_config } from './config.js';
 import type { LspServerManager } from './server-manager.js';
 import { detect_language, find_workspace_root } from './servers.js';
+import { swift_auto_diagnostics_blocked, swift_server_ready } from './swift.js';
 import type { LspStatus } from './ui.js';
 
 /** 等待诊断的上限；超过即按已收到的结果返回，不拖慢编辑 */
@@ -37,7 +38,11 @@ export function register_auto_diagnostics(pi: ExtensionAPI, manager: LspServerMa
 		const abs = manager.resolve_abs(path);
 		const language = safe_detect(abs);
 		if (!language) return undefined;
-		if (!is_server_running(manager, abs, language)) {
+		// Xcode 工程无构建配置时诊断不可信，不追加也不预热
+		if (language === 'swift' && swift_auto_diagnostics_blocked(abs)) return undefined;
+		// Swift 服务器需先完成就绪同步；未就绪时只预热，不等待
+		const not_ready = language === 'swift' && !swift_server_ready(manager, abs);
+		if (not_ready || !is_server_running(manager, abs, language)) {
 			// 预热失败会记入 manager.failed_servers，下次显式调用时报告
 			void warm_up(manager, abs).catch(() => undefined);
 			return undefined;

@@ -73,6 +73,8 @@ export interface LspClientOptions {
 	language_id_for_uri: (uri: string) => string | undefined;
 	request_timeout_ms?: number;
 	initialization_options?: unknown;
+	/** 不论服务器是否声明 diagnosticProvider 都走 textDocument/diagnostic，并忽略推送（sourcekit-lsp） */
+	force_pull_diagnostics?: boolean;
 }
 
 export class LspClientStartError extends Error {
@@ -229,9 +231,9 @@ export class LspClient extends EventEmitter {
 					capabilities?: { diagnosticProvider?: unknown };
 				}
 			)?.capabilities;
-			this.#supports_pull_diagnostics = Boolean(
-				capabilities?.diagnosticProvider,
-			);
+			this.#supports_pull_diagnostics =
+				this.#options.force_pull_diagnostics === true ||
+				Boolean(capabilities?.diagnosticProvider);
 			this.#notify('initialized', {});
 			this.#initialized = true;
 			start_reject = null;
@@ -243,6 +245,15 @@ export class LspClient extends EventEmitter {
 
 	is_ready(): boolean {
 		return this.#initialized;
+	}
+
+	/** 通用请求入口，供语言专属逻辑发送扩展方法（如 workspace/synchronize） */
+	request(
+		method: string,
+		params: unknown,
+		timeout_ms?: number,
+	): Promise<unknown> {
+		return this.#request(method, params, timeout_ms);
 	}
 
 	async ensure_document_open(
@@ -525,6 +536,7 @@ export class LspClient extends EventEmitter {
 			message.method === 'textDocument/publishDiagnostics' &&
 			message.params
 		) {
+			if (this.#options.force_pull_diagnostics) return;
 			const params = message.params as {
 				uri: string;
 				version?: number;

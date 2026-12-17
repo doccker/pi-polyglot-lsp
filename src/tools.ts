@@ -22,6 +22,12 @@ import {
 	type FileState,
 } from './server-manager.js';
 
+import {
+	swift_diagnostics,
+	swift_references_note,
+	swift_xcode_notice,
+} from './swift.js';
+
 const DIAGNOSTICS_MANY_CONCURRENCY = 8;
 
 function make_tool_result(text: string, details: unknown = {}) {
@@ -123,21 +129,27 @@ export function register_lsp_tools(
 					}),
 				),
 			}),
-			execute: async (_id, params, signal, _on_update, ctx) =>
-				with_file_state(
+			execute: async (_id, params, signal, _on_update, ctx) => {
+				const xcode = swift_xcode_notice(manager.resolve_abs(params.file));
+				if (xcode) return make_tool_result(xcode, { ok: false });
+				return with_file_state(
 					manager,
 					params.file,
 					ctx,
 					signal,
 					async (result) => {
+						const wait_ms = params.wait_ms ?? 1500;
+						const swift = await swift_diagnostics(result, wait_ms);
+						if (swift) return swift.text;
 						const diagnostics =
 							await result.state.client.wait_for_diagnostics(
 								result.uri,
-								params.wait_ms ?? 1500,
+								wait_ms,
 							);
 						return format_diagnostics(result.abs, diagnostics);
 					},
-				),
+				);
+			},
 		}),
 	);
 
@@ -167,6 +179,8 @@ export function register_lsp_tools(
 					params.files,
 					DIAGNOSTICS_MANY_CONCURRENCY,
 					async (file) => {
+						const xcode = swift_xcode_notice(manager.resolve_abs(file));
+						if (xcode) return { line: xcode, diagnostics: 0, error: true };
 						const resolved = await manager.resolve_file_state(
 							file,
 							ctx,
@@ -180,6 +194,10 @@ export function register_lsp_tools(
 							};
 						}
 						try {
+							const swift = await swift_diagnostics(resolved.result, wait_ms);
+							if (swift) {
+								return { line: swift.text, diagnostics: swift.count, error: swift.unavailable };
+							}
 							const diagnostics =
 								await resolved.result.state.client.wait_for_diagnostics(
 									resolved.result.uri,
@@ -407,9 +425,9 @@ export function register_lsp_tools(
 							},
 							params.include_declaration ?? true,
 						);
-						return format_locations(
-							locations,
-							'No references found.',
+						return (
+							format_locations(locations, 'No references found.') +
+							swift_references_note(result.state)
 						);
 					},
 				),
