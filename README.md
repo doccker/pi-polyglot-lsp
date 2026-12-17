@@ -1,6 +1,6 @@
 # pi-polyglot-lsp
 
-给 [Pi](https://pi.dev) 编码助手提供 LSP 工具：诊断、hover、跳转定义、查找引用、文档符号。面向 Go / Rust / Java / TypeScript / Vue 多语言项目，语言服务器可配置。
+给 [Pi](https://pi.dev) 编码助手提供 LSP 工具：诊断、hover、跳转定义、查找引用、文档符号。面向 Go / Rust / Java / Swift / TypeScript / Vue 多语言项目，语言服务器可配置。
 
 fork 自 [@spences10/pi-lsp](https://github.com/spences10/my-pi/tree/main/packages/pi-lsp)（MIT），在其基础上增加：
 
@@ -25,6 +25,7 @@ pi -e npm:pi-polyglot-lsp
 | Go | `gopls` | `go install golang.org/x/tools/gopls@latest` |
 | Rust | `rust-analyzer` | `rustup component add rust-analyzer`（仅有 rustup 代理不够） |
 | Java | `jdtls` | `brew install jdtls` 或 Eclipse JDT LS 发行包 |
+| Swift | `sourcekit-lsp` | macOS 随 Xcode / Command Line Tools 提供；Linux 安装 [swift.org](https://www.swift.org/install/) 工具链 |
 | TS / JS | `typescript-language-server` | `npm i -g typescript typescript-language-server` |
 | Vue | 上面的 TS 服务器 + `@vue/typescript-plugin` | `npm i -g @vue/language-server`（自带插件）或项目内安装插件 |
 | Python / Ruby / Lua / Svelte | 同上游 | 见上游说明 |
@@ -131,6 +132,8 @@ LSP diagnostics src/main/java/com/trade/common/ApiResponse.java
 
 - Vue SFC 的 `lsp_document_symbols` 返回空（TS 插件不提供 SFC 符号），用 `lsp_find_symbol` 或读文件代替
 - `rust-analyzer` / `jdtls` 首次建索引期间可能返回 `-32801 content modified` 或空结果（no hover info / no references），稍后重试即可
+- Swift：诊断走 `textDocument/diagnostic` 拉取，服务器首次启用时先做一次 `workspace/synchronize`；大型包首次准备期间（默认最多等 15 秒）诊断返回「未就绪」说明而不是空结果，引用结果会附注「索引可能未完成」
+- Swift：Xcode 工程（只有 `.xcodeproj` / `.xcworkspace`）没有构建配置时 sourcekit-lsp 会报假错误，因此不报诊断、返回指引；用 `xcode-build-server` 生成 `buildServer.json` 或改用 SwiftPM 后恢复。hover / 定义 / 引用 / 符号不受影响
 - 不要与 `@spences10/pi-lsp` 同时启用，两者注册同名工具
 
 ## 开发

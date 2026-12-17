@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 新增 Swift 支持（`sourcekit-lsp`，`.swift`；`Package.swift` 作为工作区根标记）。服务器首次使用前先做 `workspace/synchronize`（`index: true`，旧名不可用时回退 `sourcekit/workspace/synchronize`，上限 15 秒）；诊断一律走拉取；同步超时/不可用、拉取失败时返回「未就绪」说明，不再输出「无诊断」，引用结果附注索引可能未完成；自动诊断在就绪前只预热不追加
+- Swift：无构建配置的 Xcode 工程（只有 `.xcodeproj` / `.xcworkspace`）不报诊断（sourcekit-lsp 会给出假错误），返回补救指引（`xcode-build-server` 生成 `buildServer.json` 或改用 SwiftPM）；hover / 定义 / 引用 / 符号照常
+
 ## 0.1.5
 
 - 修复：系统提示注入由返回 `systemPrompt`（forced prompt）改为写入 `systemPromptOptions.sections.lsp`。forced prompt 会把所有 system 消息折叠成一条头部，AGENTS.md 或工具一变头部文本即变，击穿 Anthropic 前缀缓存并使会话内 preserved thinking 块全部失效；改走 section 后 pi 可按增量追加
