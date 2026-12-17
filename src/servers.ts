@@ -28,6 +28,7 @@ const WORKSPACE_MARKERS = [
 	'pom.xml',
 	'build.gradle',
 	'build.gradle.kts',
+	'Package.swift',
 ];
 
 const REPOSITORY_MARKERS = [

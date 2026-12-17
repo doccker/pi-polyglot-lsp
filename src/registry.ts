@@ -74,6 +74,13 @@ export const DEFAULT_LANGUAGES: Record<string, LanguageDefinition> = {
 		['.lua'],
 		'Install Lua LSP and ensure the lua-language-server binary is on PATH.',
 	),
+	swift: define(
+		'swift',
+		'sourcekit-lsp',
+		[],
+		['.swift'],
+		'sourcekit-lsp ships with Xcode / Command Line Tools on macOS; on Linux install a Swift toolchain from https://www.swift.org/install/ and ensure sourcekit-lsp is on PATH.',
+	),
 	svelte: define(
 		'svelte',
 		'svelteserver',
