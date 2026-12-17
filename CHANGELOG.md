@@ -4,6 +4,8 @@
 
 - 新增 Swift 支持（`sourcekit-lsp`，`.swift`；`Package.swift` 作为工作区根标记）。服务器首次使用前先做 `workspace/synchronize`（`index: true`，旧名不可用时回退 `sourcekit/workspace/synchronize`，上限 15 秒）；诊断一律走拉取；同步超时/不可用、拉取失败时返回「未就绪」说明，不再输出「无诊断」，引用结果附注索引可能未完成；自动诊断在就绪前只预热不追加
 - Swift：无构建配置的 Xcode 工程（只有 `.xcodeproj` / `.xcworkspace`）不报诊断（sourcekit-lsp 会给出假错误），返回补救指引（`xcode-build-server` 生成 `buildServer.json` 或改用 SwiftPM）；hover / 定义 / 引用 / 符号照常
+- Swift：就绪同步超时后下一次查询会重新同步（两个方法名都不可用则不重试）；拉取响应无效（`null` 或缺 `items` 数组）按请求失败处理，不当作无诊断；强制拉取不走客户端缓存；`.bsp` 必须是目录才算构建配置；`Package.swift` 只对 Swift 参与工作区根查找
+- 修复：服务器在请求途中退出时，`didClose` 清理不再抛 `LSP server not connected` 覆盖请求结果，活跃请求计数总会归还
 
 ## 0.1.5
 

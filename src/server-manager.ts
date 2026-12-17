@@ -300,18 +300,21 @@ export class LspServerManager {
 	async release_file_state(file_state: FileState): Promise<void> {
 		const { state, uri } = file_state;
 		const count = state.open_documents.get(uri) ?? 0;
-		if (count <= 1) {
-			state.open_documents.delete(uri);
-			await state.client.close_document(uri);
-		} else {
-			state.open_documents.set(uri, count - 1);
+		try {
+			if (count <= 1) {
+				state.open_documents.delete(uri);
+				await state.client.close_document(uri);
+			} else {
+				state.open_documents.set(uri, count - 1);
+			}
+		} finally {
+			state.active_request_count = Math.max(
+				0,
+				state.active_request_count - 1,
+			);
+			state.last_used_at = Date.now();
+			this.#schedule_idle_stop(state);
 		}
-		state.active_request_count = Math.max(
-			0,
-			state.active_request_count - 1,
-		);
-		state.last_used_at = Date.now();
-		this.#schedule_idle_stop(state);
 	}
 
 	async #get_file_state(
@@ -351,7 +354,7 @@ export class LspServerManager {
 	): Promise<ServerState | undefined> {
 		const language = detect_language(file_path);
 		if (!language) return undefined;
-		const workspace_root = find_workspace_root(file_path, this.cwd);
+		const workspace_root = find_workspace_root(file_path, this.cwd, language);
 		const vue_error = vue_support_error(file_path, workspace_root);
 		if (vue_error) {
 			throw new LspToolError({

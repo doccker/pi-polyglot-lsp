@@ -132,7 +132,8 @@ export function register_lsp_tools(
 			execute: async (_id, params, signal, _on_update, ctx) => {
 				const xcode = swift_xcode_notice(manager.resolve_abs(params.file));
 				if (xcode) return make_tool_result(xcode, { ok: false });
-				return with_file_state(
+				let unavailable = false;
+				const outcome = await with_file_state(
 					manager,
 					params.file,
 					ctx,
@@ -140,7 +141,10 @@ export function register_lsp_tools(
 					async (result) => {
 						const wait_ms = params.wait_ms ?? 1500;
 						const swift = await swift_diagnostics(result, wait_ms);
-						if (swift) return swift.text;
+						if (swift) {
+							unavailable = swift.unavailable;
+							return swift.text;
+						}
 						const diagnostics =
 							await result.state.client.wait_for_diagnostics(
 								result.uri,
@@ -149,6 +153,9 @@ export function register_lsp_tools(
 						return format_diagnostics(result.abs, diagnostics);
 					},
 				);
+				return unavailable
+					? { ...outcome, details: { ...(outcome.details as object), ok: false } }
+					: outcome;
 			},
 		}),
 	);

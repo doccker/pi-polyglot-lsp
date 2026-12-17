@@ -293,6 +293,8 @@ export class LspClient extends EventEmitter {
 		if (!this.#open_docs.has(uri)) return;
 		this.#open_docs.delete(uri);
 		this.#diagnostics_by_uri.delete(uri);
+		// 连接已断时只更新本地状态，避免清理阶段的异常覆盖请求本身的结果
+		if (!this.#proc?.stdin?.writable) return;
 		this.#notify('textDocument/didClose', {
 			textDocument: { uri },
 		});
@@ -368,7 +370,8 @@ export class LspClient extends EventEmitter {
 		uri: string,
 		timeout_ms = 1500,
 	): Promise<LspDiagnostic[]> {
-		if (this.#diagnostics_by_uri.has(uri)) {
+		const forced = this.#options.force_pull_diagnostics === true;
+		if (!forced && this.#diagnostics_by_uri.has(uri)) {
 			return this.get_diagnostics(uri);
 		}
 		if (this.#supports_pull_diagnostics) {
@@ -377,6 +380,13 @@ export class LspClient extends EventEmitter {
 				{ textDocument: { uri } },
 				timeout_ms,
 			)) as { items?: LspDiagnostic[] } | null;
+			// 强制拉取时只有带数组 items 的报告可信；跨文件依赖会变，也不走缓存
+			if (forced) {
+				if (!Array.isArray(response?.items)) {
+					throw new Error('invalid textDocument/diagnostic response');
+				}
+				return response.items;
+			}
 			const diagnostics = response?.items ?? [];
 			this.#diagnostics_by_uri.set(uri, diagnostics);
 			return diagnostics;

@@ -122,6 +122,10 @@ describe.skipIf(!enabled)('真实 sourcekit-lsp 集成', () => {
 			...error_lines(util_text, files.util),
 		]);
 		expect([...ours].sort()).toEqual([...truth].sort());
+		// “确认无诊断”而不是“没拿到结果”：未就绪/拉取失败会输出 unavailable
+		expect(util_text).toContain('no diagnostics');
+		expect(util_text).not.toContain('unavailable');
+		expect(main_text).not.toContain('unavailable');
 		expect(error_lines(util_text, files.util)).toHaveLength(0);
 
 		const declaration_column = UTIL.indexOf('probeUniqueHelper');

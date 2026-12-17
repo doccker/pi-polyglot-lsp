@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /**
@@ -10,13 +10,23 @@ export type SwiftBuildContext = 'configured' | 'xcode_without_build_config' | 'i
 
 export interface SwiftProbeFs {
 	exists(path: string): boolean;
+	is_dir(path: string): boolean;
 	entries(dir: string): string[];
 }
 
-const BUILD_CONFIG_MARKERS = ['Package.swift', 'buildServer.json', 'compile_commands.json', 'compile_flags.txt', '.bsp'];
+const BUILD_CONFIG_MARKERS = ['Package.swift', 'buildServer.json', 'compile_commands.json', 'compile_flags.txt'];
+/** BSP 连接配置目录：必须是目录，同名普通文件不算 */
+const BUILD_CONFIG_DIR = '.bsp';
 
 const real_fs: SwiftProbeFs = {
 	exists: existsSync,
+	is_dir(path) {
+		try {
+			return statSync(path).isDirectory();
+		} catch {
+			return false;
+		}
+	},
 	entries(dir) {
 		try {
 			return readdirSync(dir);
@@ -34,7 +44,12 @@ export function swift_build_context(file: string, fs: SwiftProbeFs = real_fs): S
 	let has_xcode = false;
 	let dir = dirname(file);
 	for (;;) {
-		if (BUILD_CONFIG_MARKERS.some((marker) => fs.exists(join(dir, marker)))) return 'configured';
+		if (
+			BUILD_CONFIG_MARKERS.some((marker) => fs.exists(join(dir, marker))) ||
+			fs.is_dir(join(dir, BUILD_CONFIG_DIR))
+		) {
+			return 'configured';
+		}
 		if (fs.entries(dir).some((name) => name.endsWith('.xcodeproj') || name.endsWith('.xcworkspace'))) {
 			has_xcode = true;
 		}

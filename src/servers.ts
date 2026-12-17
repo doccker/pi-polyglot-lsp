@@ -28,8 +28,12 @@ const WORKSPACE_MARKERS = [
 	'pom.xml',
 	'build.gradle',
 	'build.gradle.kts',
-	'Package.swift',
 ];
+
+/** 只在指定语言下参与工作区根查找的标记，避免其他语言被无关文件拉到错误的根 */
+const LANGUAGE_WORKSPACE_MARKERS: Record<string, string[]> = {
+	swift: ['Package.swift'],
+};
 
 const REPOSITORY_MARKERS = [
 	'pnpm-workspace.yaml',
@@ -168,12 +172,13 @@ export function language_id_for_file(
 export function find_workspace_root(
 	file_path: string,
 	fallback: string = process.cwd(),
+	language?: string,
 ): string {
 	const start = resolve(dirname(file_path));
-	const project_root = find_nearest_marker_directory(
-		start,
-		WORKSPACE_MARKERS,
-	);
+	const project_root = find_nearest_marker_directory(start, [
+		...WORKSPACE_MARKERS,
+		...((language && LANGUAGE_WORKSPACE_MARKERS[language]) || []),
+	]);
 	if (project_root) return project_root;
 
 	const repo_root = find_nearest_marker_directory(

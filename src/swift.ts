@@ -13,7 +13,12 @@ const SYNC_METHODS = ['workspace/synchronize', 'sourcekit/workspace/synchronize'
 
 export type SwiftReadiness = 'ready' | 'unavailable' | 'timeout';
 
-const readiness_by_client = new WeakMap<object, { promise: Promise<SwiftReadiness>; status?: SwiftReadiness }>();
+interface ReadinessEntry {
+	promise?: Promise<SwiftReadiness>;
+	status?: SwiftReadiness;
+}
+
+const readiness_by_client = new WeakMap<object, ReadinessEntry>();
 
 export function is_swift_file(file: string): boolean {
 	try {
@@ -32,27 +37,32 @@ async function synchronize(client: LspClientLike): Promise<SwiftReadiness> {
 			return 'ready';
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			if (message.includes('-32601')) continue;
-			return message.includes('timed out') ? 'timeout' : 'unavailable';
+			if (/^LSP error -32601:/.test(message)) continue;
+			return /^LSP request \S+ timed out$/.test(message) ? 'timeout' : 'unavailable';
 		}
 	}
 	return 'unavailable';
 }
 
-/** 同一服务器只同步一次，并发的首批查询共用同一个等待；不会抛错，结果以状态表示。 */
+/**
+ * 并发的查询共用同一个同步等待；结果为 ready / unavailable 后不再同步，
+ * 为 timeout（大型包仍在准备）时下一次进入会重新发起一次。不会抛错，结果以状态表示。
+ */
 export function ensure_swift_ready(client: LspClientLike): Promise<SwiftReadiness> {
 	let entry = readiness_by_client.get(client);
 	if (!entry) {
-		const created: { promise: Promise<SwiftReadiness>; status?: SwiftReadiness } = {
-			promise: synchronize(client).then((status) => {
-				created.status = status;
-				return status;
-			}),
-		};
-		readiness_by_client.set(client, created);
-		entry = created;
+		entry = {};
+		readiness_by_client.set(client, entry);
 	}
-	return entry.promise;
+	if (entry.promise && entry.status !== 'timeout') return entry.promise;
+	const current = entry;
+	current.status = undefined;
+	const promise = synchronize(client).then((status) => {
+		if (current.promise === promise) current.status = status;
+		return status;
+	});
+	current.promise = promise;
+	return promise;
 }
 
 /** 已完成的同步结果；尚未开始或仍在等待返回 undefined。 */
@@ -61,7 +71,7 @@ export function swift_readiness(client: LspClientLike): SwiftReadiness | undefin
 }
 
 export function swift_server_ready(manager: LspServerManager, abs: string): boolean {
-	const state = manager.clients_by_server.get(`swift\u0000${find_workspace_root(abs, manager.cwd)}`);
+	const state = manager.clients_by_server.get(`swift\u0000${find_workspace_root(abs, manager.cwd, 'swift')}`);
 	return Boolean(state && swift_readiness(state.client) === 'ready');
 }
 
@@ -84,7 +94,10 @@ export function swift_auto_diagnostics_blocked(abs: string): boolean {
 
 function not_ready_reason(status: SwiftReadiness | undefined): string {
 	if (status === 'timeout') {
-		return `workspace synchronization did not finish within ${swift_settings.sync_timeout_ms}ms`;
+		return (
+			`still preparing: workspace synchronization did not finish within ${swift_settings.sync_timeout_ms}ms; ` +
+			'the next query tries again, or run `/lsp restart swift` if it never becomes ready'
+		);
 	}
 	if (status === 'unavailable') return 'this sourcekit-lsp does not support workspace synchronization';
 	return 'workspace synchronization has not completed';

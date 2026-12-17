@@ -77,7 +77,7 @@ export function format_auto_diagnostics(diagnostics: LspDiagnostic[]): string {
 }
 
 function is_server_running(manager: LspServerManager, abs: string, language: string): boolean {
-	return manager.clients_by_server.has(`${language}\u0000${find_workspace_root(abs, manager.cwd)}`);
+	return manager.clients_by_server.has(`${language}\u0000${find_workspace_root(abs, manager.cwd, language)}`);
 }
 
 async function collect(manager: LspServerManager, abs: string): Promise<LspDiagnostic[] | undefined> {
